@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'">
+    <title>ZenGarden - Creature Manager</title>
+    <style>
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+      body {
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        background: linear-gradient(135deg, #11998e 0%, #38ef7d 100%);
+        color: #fff;
+        min-height: 100vh;
+      }
+      .titlebar {
+        height: 32px;
+        background: rgba(0,0,0,0.2);
+        -webkit-app-region: drag;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0 12px;
+      }
+      .titlebar h1 {
+        font-size: 14px;
+        font-weight: 500;
+      }
+      .close-btn {
+        -webkit-app-region: no-drag;
+        background: none;
+        border: none;
+        color: #fff;
+        font-size: 18px;
+        cursor: pointer;
+        padding: 4px 8px;
+        border-radius: 4px;
+      }
+      .close-btn:hover {
+        background: rgba(255,255,255,0.2);
+      }
+      .content {
+        padding: 20px;
+      }
+      .section {
+        background: rgba(255,255,255,0.1);
+        border-radius: 8px;
+        padding: 16px;
+        margin-bottom: 16px;
+      }
+      .section h2 {
+        font-size: 14px;
+        text-transform: uppercase;
+        letter-spacing: 1px;
+        margin-bottom: 12px;
+        opacity: 0.8;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .creature-list {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      .creature-item {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 12px;
+        background: rgba(255,255,255,0.1);
+        border-radius: 6px;
+        transition: all 0.15s ease;
+      }
+      .creature-item:hover {
+        background: rgba(255,255,255,0.15);
+      }
+      .creature-info {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+      .creature-icon {
+        width: 40px;
+        height: 40px;
+        background: rgba(255,255,255,0.2);
+        border-radius: 8px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 20px;
+      }
+      .creature-name {
+        font-weight: 500;
+        font-size: 14px;
+      }
+      .creature-status {
+        font-size: 12px;
+        opacity: 0.7;
+      }
+      .creature-actions {
+        display: flex;
+        gap: 8px;
+      }
+      .btn {
+        background: rgba(255,255,255,0.2);
+        border: 1px solid rgba(255,255,255,0.3);
+        color: #fff;
+        padding: 6px 12px;
+        border-radius: 4px;
+        font-size: 12px;
+        cursor: pointer;
+        transition: all 0.15s ease;
+      }
+      .btn:hover {
+        background: rgba(255,255,255,0.3);
+      }
+      .btn:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+      }
+      .btn-spawn {
+        background: rgba(46, 204, 113, 0.4);
+      }
+      .btn-despawn {
+        background: rgba(231, 76, 60, 0.4);
+      }
+      .instance-list {
+        margin-top: 12px;
+        padding-top: 12px;
+        border-top: 1px solid rgba(255,255,255,0.1);
+      }
+      .instance-item {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 8px 12px;
+        background: rgba(0,0,0,0.1);
+        border-radius: 4px;
+        margin-bottom: 6px;
+        font-size: 13px;
+      }
+      .instance-id {
+        font-family: monospace;
+        opacity: 0.8;
+      }
+      .instance-pos {
+        font-size: 11px;
+        opacity: 0.6;
+      }
+      .empty-state {
+        text-align: center;
+        padding: 24px;
+        opacity: 0.6;
+        font-size: 14px;
+      }
+      .action-bar {
+        display: flex;
+        gap: 12px;
+        justify-content: flex-end;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="titlebar">
+      <h1>🐾 Creature Manager</h1>
+      <button class="close-btn" id="close-btn">✕</button>
+    </div>
+    <div class="content">
+      <div class="section">
+        <h2>📦 Available Creatures</h2>
+        <div class="creature-list" id="available-creatures">
+          <div class="empty-state">Loading creatures...</div>
+        </div>
+      </div>
+
+      <div class="section">
+        <h2>🌟 Active Creatures</h2>
+        <div class="creature-list" id="active-creatures">
+          <div class="empty-state">No creatures spawned</div>
+        </div>
+      </div>
+
+      <div class="section action-bar">
+        <button class="btn" id="refresh-btn">🔄 Refresh</button>
+        <button class="btn btn-despawn" id="despawn-all-btn">Remove All</button>
+      </div>
+    </div>
+
+    <script>
+      const availableCreaturesEl = document.getElementById('available-creatures');
+      const activeCreaturesEl = document.getElementById('active-creatures');
+
+      // Close button
+      document.getElementById('close-btn').addEventListener('click', () => {
+        window.zenGarden.closeWindow();
+      });
+
+      // Refresh button
+      document.getElementById('refresh-btn').addEventListener('click', loadCreatureData);
+
+      // Despawn all button
+      document.getElementById('despawn-all-btn').addEventListener('click', async () => {
+        await window.zenGarden.despawnAllCreatures();
+        loadCreatureData();
+      });
+
+      async function loadCreatureData() {
+        try {
+          const data = await window.zenGarden.getCreatureData();
+          renderAvailableCreatures(data.available);
+          renderActiveCreatures(data.active);
+        } catch (error) {
+          console.error('Failed to load creature data:', error);
+        }
+      }
+
+      function renderAvailableCreatures(creatures) {
+        if (!creatures || creatures.length === 0) {
+          availableCreaturesEl.innerHTML = '<div class="empty-state">No creatures available</div>';
+          return;
+        }
+
+        availableCreaturesEl.innerHTML = creatures.map(name => `
+          <div class="creature-item">
+            <div class="creature-info">
+              <div class="creature-icon">🐾</div>
+              <div>
+                <div class="creature-name">${name}</div>
+                <div class="creature-status">Plugin loaded</div>
+              </div>
+            </div>
+            <div class="creature-actions">
+              <button class="btn btn-spawn" onclick="spawnCreature('${name}')">+ Spawn</button>
+            </div>
+          </div>
+        `).join('');
+      }
+
+      function renderActiveCreatures(creatures) {
+        if (!creatures || creatures.length === 0) {
+          activeCreaturesEl.innerHTML = '<div class="empty-state">No creatures spawned</div>';
+          return;
+        }
+
+        activeCreaturesEl.innerHTML = creatures.map(c => `
+          <div class="creature-item">
+            <div class="creature-info">
+              <div class="creature-icon">✨</div>
+              <div>
+                <div class="creature-name">${c.pluginName}</div>
+                <div class="creature-status">
+                  <span class="instance-id">${c.id}</span>
+                  <span class="instance-pos">@ (${Math.round(c.position.x)}, ${Math.round(c.position.y)})</span>
+                </div>
+              </div>
+            </div>
+            <div class="creature-actions">
+              <button class="btn btn-despawn" onclick="despawnCreature('${c.id}')">✕ Remove</button>
+            </div>
+          </div>
+        `).join('');
+      }
+
+      async function spawnCreature(name) {
+        await window.zenGarden.spawnCreature(name);
+        loadCreatureData();
+      }
+
+      async function despawnCreature(id) {
+        await window.zenGarden.despawnCreature(id);
+        loadCreatureData();
+      }
+
+      // Make functions globally available
+      window.spawnCreature = spawnCreature;
+      window.despawnCreature = despawnCreature;
+
+      // Load data on startup
+      loadCreatureData();
+
+      // Auto-refresh every 2 seconds
+      setInterval(loadCreatureData, 2000);
+    </script>
+  </body>
+</html>

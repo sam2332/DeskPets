@@ -1,14 +1,66 @@
-import { app, BrowserWindow, Tray, Menu, globalShortcut } from 'electron';
+import { app, BrowserWindow, Tray, Menu, globalShortcut, ipcMain } from 'electron';
 import * as path from 'path';
+import * as fs from 'fs';
 import { WindowState, loadWindowState, saveWindowState } from './windowState';
 
 let mainWindow: BrowserWindow | null = null;
+let settingsWindow: BrowserWindow | null = null;
+let creaturesWindow: BrowserWindow | null = null;
 let tray: Tray | null = null;
 
 const isDev = process.env.NODE_ENV !== 'production';
 
+// Settings storage
+interface AppSettings {
+  alwaysOnTop: boolean;
+  autoStart: boolean;
+  background: string;
+  dayNight: boolean;
+  weather: string;
+  volume: number;
+  mute: boolean;
+}
+
+function getSettingsPath(): string {
+  const userDataPath = app.getPath('documents');
+  const zenGardenPath = path.join(userDataPath, 'ZenGarden');
+  if (!fs.existsSync(zenGardenPath)) {
+    fs.mkdirSync(zenGardenPath, { recursive: true });
+  }
+  return path.join(zenGardenPath, 'settings.json');
+}
+
+function loadSettings(): AppSettings {
+  try {
+    const settingsPath = getSettingsPath();
+    if (fs.existsSync(settingsPath)) {
+      return JSON.parse(fs.readFileSync(settingsPath, 'utf-8'));
+    }
+  } catch (error) {
+    console.error('Failed to load settings:', error);
+  }
+  return {
+    alwaysOnTop: true,
+    autoStart: false,
+    background: 'transparent',
+    dayNight: false,
+    weather: 'clear',
+    volume: 80,
+    mute: false,
+  };
+}
+
+function saveSettings(settings: AppSettings): void {
+  try {
+    fs.writeFileSync(getSettingsPath(), JSON.stringify(settings, null, 2));
+  } catch (error) {
+    console.error('Failed to save settings:', error);
+  }
+}
+
 function createWindow(): void {
   const windowState = loadWindowState();
+  const settings = loadSettings();
 
   mainWindow = new BrowserWindow({
     width: windowState.width,
@@ -19,7 +71,7 @@ function createWindow(): void {
     minHeight: 200,
     frame: false,
     transparent: true,
-    alwaysOnTop: true,
+    alwaysOnTop: settings.alwaysOnTop,
     skipTaskbar: false,
     resizable: true,
     hasShadow: false,
@@ -66,6 +118,74 @@ function createWindow(): void {
   });
 }
 
+function createSettingsWindow(): void {
+  if (settingsWindow) {
+    settingsWindow.focus();
+    return;
+  }
+
+  settingsWindow = new BrowserWindow({
+    width: 400,
+    height: 520,
+    minWidth: 350,
+    minHeight: 400,
+    frame: false,
+    resizable: true,
+    parent: mainWindow || undefined,
+    modal: false,
+    webPreferences: {
+      nodeIntegration: false,
+      contextIsolation: true,
+      preload: path.join(__dirname, 'preload.js'),
+    },
+  });
+
+  if (isDev) {
+    const vitePort = process.env.VITE_PORT || '5173';
+    settingsWindow.loadURL(`http://localhost:${vitePort}/settings.html`);
+  } else {
+    settingsWindow.loadFile(path.join(__dirname, '../../renderer/settings.html'));
+  }
+
+  settingsWindow.on('closed', () => {
+    settingsWindow = null;
+  });
+}
+
+function createCreaturesWindow(): void {
+  if (creaturesWindow) {
+    creaturesWindow.focus();
+    return;
+  }
+
+  creaturesWindow = new BrowserWindow({
+    width: 450,
+    height: 550,
+    minWidth: 350,
+    minHeight: 400,
+    frame: false,
+    resizable: true,
+    parent: mainWindow || undefined,
+    modal: false,
+    webPreferences: {
+      nodeIntegration: false,
+      contextIsolation: true,
+      preload: path.join(__dirname, 'preload.js'),
+    },
+  });
+
+  if (isDev) {
+    const vitePort = process.env.VITE_PORT || '5173';
+    creaturesWindow.loadURL(`http://localhost:${vitePort}/creatures.html`);
+  } else {
+    creaturesWindow.loadFile(path.join(__dirname, '../../renderer/creatures.html'));
+  }
+
+  creaturesWindow.on('closed', () => {
+    creaturesWindow = null;
+  });
+}
+
 function createTray(): void {
   // Use a placeholder icon path - replace with actual icon
   const iconPath = isDev 
@@ -86,10 +206,12 @@ function createTray(): void {
       click: () => mainWindow?.show(),
     },
     {
+      label: 'Creature Manager',
+      click: () => createCreaturesWindow(),
+    },
+    {
       label: 'Settings',
-      click: () => {
-        mainWindow?.webContents.send('open-settings');
-      },
+      click: () => createSettingsWindow(),
     },
     { type: 'separator' },
     {
@@ -109,11 +231,67 @@ function createTray(): void {
 function registerShortcuts(): void {
   // Ctrl+Shift+G to toggle settings
   globalShortcut.register('CommandOrControl+Shift+G', () => {
-    mainWindow?.webContents.send('toggle-settings');
+    createSettingsWindow();
+  });
+}
+
+function registerIpcHandlers(): void {
+  // Window management
+  ipcMain.handle('open-settings-window', () => {
+    createSettingsWindow();
+  });
+
+  ipcMain.handle('open-creatures-window', () => {
+    createCreaturesWindow();
+  });
+
+  ipcMain.handle('close-window', (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender);
+    win?.close();
+  });
+
+  // Settings
+  ipcMain.handle('get-settings', () => {
+    return loadSettings();
+  });
+
+  ipcMain.handle('save-settings', (_, settings: AppSettings) => {
+    saveSettings(settings);
+    // Apply settings that can be changed at runtime
+    if (mainWindow) {
+      mainWindow.setAlwaysOnTop(settings.alwaysOnTop);
+    }
+    // Notify main window about settings change
+    mainWindow?.webContents.send('settings-changed', settings);
+  });
+
+  // Creature management - these need to communicate with the renderer
+  ipcMain.handle('get-creature-data', async () => {
+    return new Promise((resolve) => {
+      mainWindow?.webContents.send('request-creature-data');
+      ipcMain.once('creature-data-response', (_, data) => {
+        resolve(data);
+      });
+      // Timeout fallback
+      setTimeout(() => resolve({ available: [], active: [] }), 1000);
+    });
+  });
+
+  ipcMain.handle('spawn-creature', async (_, name: string) => {
+    mainWindow?.webContents.send('spawn-creature', name);
+  });
+
+  ipcMain.handle('despawn-creature', async (_, id: string) => {
+    mainWindow?.webContents.send('despawn-creature', id);
+  });
+
+  ipcMain.handle('despawn-all-creatures', async () => {
+    mainWindow?.webContents.send('despawn-all-creatures');
   });
 }
 
 app.whenReady().then(() => {
+  registerIpcHandlers();
   createWindow();
   createTray();
   registerShortcuts();

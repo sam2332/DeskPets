@@ -41,13 +41,69 @@ async function init() {
   // Set up click handling
   setupClickHandling();
   
+  // Set up control button handlers
+  setupControlButtons();
+  
+  // Set up IPC handlers for creature management
+  setupCreatureIpc();
+  
   // Listen for settings toggle
   window.zenGarden?.onToggleSettings(() => {
     console.log('Settings toggle requested');
-    // TODO: Show settings panel
+    window.zenGarden?.openSettingsWindow();
   });
   
   console.log('Demo creature spawned! Click on it to make it cheer.');
+}
+
+function setupControlButtons() {
+  const settingsBtn = document.getElementById('btn-settings');
+  const creaturesBtn = document.getElementById('btn-creatures');
+  
+  settingsBtn?.addEventListener('click', () => {
+    window.zenGarden?.openSettingsWindow();
+  });
+  
+  creaturesBtn?.addEventListener('click', () => {
+    window.zenGarden?.openCreaturesWindow();
+  });
+}
+
+function setupCreatureIpc() {
+  // Respond to creature data requests from the creature manager window
+  window.zenGarden?.onRequestCreatureData(() => {
+    const available = creatureManager.getAvailablePlugins();
+    const active = creatureManager.getCreatures().map(c => ({
+      id: c.id,
+      pluginName: c.pluginName,
+      position: c.getPosition(),
+    }));
+    window.zenGarden.sendCreatureData({ available, active });
+  });
+  
+  // Handle spawn requests
+  window.zenGarden?.onSpawnCreature((name: string) => {
+    console.log('Spawning creature:', name);
+    creatureManager.spawn(name);
+  });
+  
+  // Handle despawn requests
+  window.zenGarden?.onDespawnCreature((id: string) => {
+    console.log('Despawning creature:', id);
+    creatureManager.despawn(id);
+  });
+  
+  // Handle despawn all requests
+  window.zenGarden?.onDespawnAllCreatures(() => {
+    console.log('Despawning all creatures');
+    creatureManager.destroyAll();
+  });
+  
+  // Handle settings changes
+  window.zenGarden?.onSettingsChanged((settings: unknown) => {
+    console.log('Settings changed:', settings);
+    // TODO: Apply settings to renderer (background, weather, etc.)
+  });
 }
 
 function setupClickHandling() {
