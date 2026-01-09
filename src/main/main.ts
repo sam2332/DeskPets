@@ -15,11 +15,14 @@ function createWindow(): void {
     height: windowState.height,
     x: windowState.x,
     y: windowState.y,
+    minWidth: 300,
+    minHeight: 200,
     frame: false,
     transparent: true,
     alwaysOnTop: true,
     skipTaskbar: false,
     resizable: true,
+    hasShadow: false,
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true,
@@ -27,12 +30,20 @@ function createWindow(): void {
     },
   });
 
+  // Make window visible and focused
+  mainWindow.show();
+  mainWindow.focus();
+
   // Load renderer
   if (isDev) {
-    mainWindow.loadURL('http://localhost:5173');
+    // Try the default Vite port, fallback to common alternatives
+    const vitePort = process.env.VITE_PORT || '5173';
+    mainWindow.loadURL(`http://localhost:${vitePort}`);
     mainWindow.webContents.openDevTools({ mode: 'detach' });
   } else {
-    mainWindow.loadFile(path.join(__dirname, '../renderer/index.html'));
+    // Production: renderer is at dist/renderer/index.html
+    // Main is at dist/main/main/main.js, so go up 2 levels
+    mainWindow.loadFile(path.join(__dirname, '../../renderer/index.html'));
   }
 
   // Save window state on move/resize
@@ -57,7 +68,9 @@ function createWindow(): void {
 
 function createTray(): void {
   // Use a placeholder icon path - replace with actual icon
-  const iconPath = path.join(__dirname, '../../assets/tray-icon.png');
+  const iconPath = isDev 
+    ? path.join(__dirname, '../../../assets/tray-icon.png')
+    : path.join(__dirname, '../../../assets/tray-icon.png');
   
   try {
     tray = new Tray(iconPath);

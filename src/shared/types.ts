@@ -25,6 +25,8 @@ export interface CreatureAPI {
 
   // Perception
   getWindowBounds(): Size;
+  getBounds(): Size;
+  getDepthWallY(): number;
   randomPosition(): Position;
 
   // System Access

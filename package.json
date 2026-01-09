@@ -2,16 +2,16 @@
   "name": "zengarden",
   "version": "0.1.0",
   "description": "Desktop companion app with programmable pixel-art creatures",
-  "main": "dist/main/main.js",
+  "main": "dist/main/main/main.js",
   "scripts": {
     "dev": "concurrently \"npm run dev:main\" \"npm run dev:renderer\"",
-    "dev:main": "tsc -p tsconfig.main.json --watch",
-    "dev:renderer": "vite",
+    "dev:main": "npx tsc -p tsconfig.main.json --watch",
+    "dev:renderer": "npx vite",
     "build": "npm run build:main && npm run build:renderer",
-    "build:main": "tsc -p tsconfig.main.json",
-    "build:renderer": "vite build",
-    "start": "electron .",
-    "package": "electron-builder"
+    "build:main": "npx tsc -p tsconfig.main.json",
+    "build:renderer": "npx vite build",
+    "start": "npx electron .",
+    "package": "npx electron-builder"
   },
   "dependencies": {
     "pixi.js": "^8.0.0",
@@ -29,11 +29,17 @@
   "build": {
     "appId": "com.zengarden.app",
     "productName": "ZenGarden",
+    "directories": {
+      "output": "release"
+    },
     "win": {
-      "target": "nsis"
+      "target": "portable",
+      "icon": "assets/icon.ico",
+      "signAndEditExecutable": false
     },
     "files": [
       "dist/**/*",
+      "assets/**/*",
       "package.json"
     ]
   }

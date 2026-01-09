@@ -18,7 +18,13 @@
     },
     "targetApps": {
       "type": "array",
-      "default": ["Visual Studio Code", "Code"],
+      "default": [
+        "Visual Studio Code",
+         "Code", "Sublime Text",
+          "Atom", "IntelliJ IDEA",
+           "PyCharm", "WebStorm",
+           "Visual Studio", "Eclipse"
+        ],
       "label": "Apps to cheer for"
     },
     "cheerCooldown": {

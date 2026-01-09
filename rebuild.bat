@@ -1,0 +1,1 @@
+cd "D:\Current Projects\DeskPets" ; npm run build ; npm run package

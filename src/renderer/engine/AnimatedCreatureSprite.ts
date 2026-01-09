@@ -1,12 +1,13 @@
 import { Container, Sprite, Texture, Assets } from 'pixi.js';
 import type { Position, AnimationDefinition } from '../../shared/types';
+import type { ICreatureSprite } from '../creatures/ICreatureSprite';
 
 /**
  * Animated sprite that plays frame sequences from PNG files.
  * Handles loading frames from folder structure like:
  *   sprites/main/idle/1.png, 2.png, 3.png
  */
-export class AnimatedCreatureSprite {
+export class AnimatedCreatureSprite implements ICreatureSprite {
   readonly container: Container;
   private sprite: Sprite;
   private animations: Map<string, AnimationDefinition> = new Map();

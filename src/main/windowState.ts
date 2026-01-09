@@ -10,8 +10,8 @@ export interface WindowState {
 }
 
 const DEFAULT_STATE: WindowState = {
-  width: 400,
-  height: 200,
+  width: 800,
+  height: 400,
 };
 
 function getStatePath(): string {

@@ -1,34 +1,133 @@
 import { GardenRenderer } from './engine/GardenRenderer';
 import { RenderLayerType } from './engine/RenderLayer';
+import { CreatureManager } from './creatures/CreatureManager';
+import { PropManager } from './props/PropManager';
 
 // Initialize the garden renderer
 const app = document.getElementById('app')!;
 const renderer = new GardenRenderer(app);
 
-// Start the render loop
-renderer.start();
+let creatureManager: CreatureManager;
+let propManager: PropManager;
 
-// Demo: Add some test content to show layers are working
-async function demo() {
+// Main initialization
+async function init() {
   await renderer.init();
   
-  // Log layer info
+  // Start the render loop AFTER init
+  renderer.start();
+  
   console.log('ZenGarden Renderer initialized');
   console.log('Layers:', Object.values(RenderLayerType));
+  
+  // Create prop manager (must be created before creature manager)
+  propManager = new PropManager(renderer);
+  
+  // Create creature manager with prop manager reference
+  creatureManager = new CreatureManager(renderer, propManager);
+  
+  // Spawn demo creatures
+  creatureManager.spawn('WorkCheerer');
+  creatureManager.spawn('Bubbles');
+  
+  // Add creature and prop update to render loop
+  const pixiApp = renderer.getApp();
+  pixiApp.ticker.add(() => {
+    const deltaMs = pixiApp.ticker.deltaMS;
+    creatureManager.update(deltaMs);
+    propManager.update(deltaMs);
+  });
+  
+  // Set up click handling
+  setupClickHandling();
   
   // Listen for settings toggle
   window.zenGarden?.onToggleSettings(() => {
     console.log('Settings toggle requested');
     // TODO: Show settings panel
   });
+  
+  console.log('Demo creature spawned! Click on it to make it cheer.');
 }
 
-demo().catch(console.error);
+function setupClickHandling() {
+  const canvas = renderer.getApp().canvas;
+  let isDragging = false;
+  let dragStartTime = 0;
+  const CLICK_THRESHOLD_MS = 200; // If held longer than this, it's a drag not a click
+  
+  canvas.addEventListener('mousedown', (e: MouseEvent) => {
+    if (e.button !== 0) return; // Left mouse button only
+    
+    const rect = canvas.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    
+    if (creatureManager.startDrag(x, y)) {
+      isDragging = true;
+      dragStartTime = Date.now();
+      e.preventDefault();
+    }
+  });
+  
+  canvas.addEventListener('mousemove', (e: MouseEvent) => {
+    if (!isDragging) return;
+    
+    const rect = canvas.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    
+    creatureManager.updateDrag(x, y);
+  });
+  
+  canvas.addEventListener('mouseup', (e: MouseEvent) => {
+    if (e.button !== 0) return;
+    
+    const rect = canvas.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    
+    if (isDragging) {
+      const dragDuration = Date.now() - dragStartTime;
+      creatureManager.endDrag();
+      
+      // If it was a quick tap, treat as a click
+      if (dragDuration < CLICK_THRESHOLD_MS) {
+        creatureManager.handleClick(x, y, 'left');
+      }
+      
+      isDragging = false;
+    }
+  });
+  
+  // Handle mouse leaving the canvas while dragging
+  canvas.addEventListener('mouseleave', () => {
+    if (isDragging) {
+      creatureManager.endDrag();
+      isDragging = false;
+    }
+  });
+  
+  canvas.addEventListener('contextmenu', (e: MouseEvent) => {
+    e.preventDefault();
+    const rect = canvas.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    
+    creatureManager.handleClick(x, y, 'right');
+  });
+}
+
+init().catch(console.error);
 
 // Handle window resize
 window.addEventListener('resize', () => {
-  renderer.resize(window.innerWidth, window.innerHeight);
+  if (renderer.getApp()?.renderer) {
+    renderer.resize(window.innerWidth, window.innerHeight);
+  }
 });
 
 // Export for debugging
 (window as any).gardenRenderer = renderer;
+(window as any).creatureManager = creatureManager!;
+(window as any).propManager = propManager!;

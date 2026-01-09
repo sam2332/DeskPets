@@ -77,10 +77,13 @@
 - [ ] Auto-flip sprites based on movement direction
 
 ### 4.3 Props
-- [ ] spawnProp(type, x, y, lifetime) creates visual prop
-- [ ] despawn(propId) manual removal
-- [ ] Auto-expire props after lifetime
-- [ ] Props support animations
+- [x] spawnProp(type, x, y, lifetime) creates visual prop
+- [x] despawn(propId) manual removal
+- [x] Auto-expire props after lifetime
+- [x] Props support animations
+- [x] Built-in prop types: confetti, bubble, heart, sparkle, star, zzz, sweat, exclamation, question, music_note
+- [x] PropManager for central prop lifecycle management
+- [x] PropBehavior system (gravity, drag, rotation, fade, scale animation, custom callbacks)
 
 ---
 

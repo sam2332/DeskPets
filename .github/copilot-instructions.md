@@ -1,95 +1,119 @@
 # ZenGarden - Copilot Instructions
 
 ## Project Overview
-Desktop companion app featuring programmable pixel-art creatures as TypeScript plugins. Electron-based with PixiJS rendering. Creatures are "living programs" with full system access.
+Desktop companion app featuring programmable pixel-art creatures. Electron main process handles window management and system APIs; Vite-bundled renderer runs PixiJS canvas with creature plugins. Currently in active development (Phase 2-3).
 
 ## Architecture
+
 ```
-Main Process (Electron)     →  Window mgmt, system APIs, plugin lifecycle
-    ↓ IPC
-Renderer Process            →  PixiJS canvas, plugin runtime, React UI
-    ↓
-Plugin System               →  Hot-reloadable creature plugins in Documents/ZenGarden/creatures/
+src/main/              → Electron main process (window, tray, IPC, system APIs)
+  main.ts              → BrowserWindow setup, tray menu, global shortcuts
+  preload.ts           → contextBridge exposes `window.zenGarden` API to renderer
+  windowState.ts       → Persist/restore window bounds
+
+src/renderer/          → Vite-bundled renderer process
+  main.ts              → Entry point: init GardenRenderer, CreatureManager, click handling
+  engine/              → PixiJS rendering system
+    GardenRenderer.ts  → Application init, layer management, depth sorting
+    RenderLayer.ts     → Layer enum (BACKGROUND→ENVIRONMENT→CREATURES→PROPS→WEATHER→UI)
+    AnimatedCreatureSprite.ts → Frame-by-frame PNG animation player
+  creatures/           → Creature system
+    CreatureManager.ts → Spawn/despawn creatures, route click events
+    CreatureInstance.ts → Per-creature state, movement, CreatureAPI implementation
+    SpriteFactory.ts   → Async sprite loading from assets
+    {CreatureName}/main.ts → Individual creature plugins
+
+src/shared/types.ts    → Shared interfaces (CreatureAPI, CreaturePlugin, Position, etc.)
 ```
-
-## Tech Stack
-- **Framework:** Electron + TypeScript
-- **Rendering:** HTML5 Canvas + PixiJS (layered: background → props → creatures → weather → UI)
-- **UI:** React (settings panel, creature manager)
-- **System APIs:** `active-win` (window detection), `chokidar` (hot reload)
-
-## Key Conventions
-
-### Plugin Structure
-Each creature lives in `Documents/ZenGarden/creatures/{CreatureName}/`:
-```
-CreatureName/
-├── main.ts           # Entry point, exports default class
-├── config.json       # Optional settings schema
-├── sprites/main/{idle,walking,...}/*.png
-└── sounds/*.mp3
-```
-
-### Creature Plugin Pattern
-```typescript
-export default class CreatureName {
-  onCreate(api: CreatureAPI) { }   // Initialize, load animations
-  onUpdate(deltaTime: number) { }  // Called every frame
-  onDestroy() { }                  // Cleanup
-  onLeftClick?() { }               // User interaction handlers
-  getState?(): any { }             // Persistence
-  setState?(state: any) { }
-}
-```
-
-### CreatureAPI Key Methods
-- Movement: `moveTo(x, y, speed)`, `stop()`, `getPosition()`
-- Animation: `playAnimation(name, loop)`, `isAnimationFinished()`
-- Props: `spawnProp(type, x, y, lifetime)`, `despawn(propId)`
-- System: `getActiveWindowTitle()`, `getTimeSinceLastInput()`, `getTimeOfDay()`
-- Audio: `playSound(filename, volume)`
-
-### Rendering Layers (bottom to top)
-1. Background (static/GIF)
-2. Environmental props (depth-sorted)
-3. Creatures (depth-sorted by Y position)
-4. Spawned props
-5. Weather effects
-6. UI overlay
-
-### Critical Rules
-- **No sandboxing:** Plugins have full system access by design
-- **Depth wall:** Creatures cannot walk above Y=50% (prevents "walking into" background)
-- **Sprite flipping:** Auto-flip sprites when moving left
-- **Frame budget:** 60fps target (8ms render, 6ms plugins, 2ms input)
-- **Hot reload:** File changes trigger `onDestroy()` → reload → `onCreate()` (preserve state)
-
-### State Persistence
-- App state: `Documents/ZenGarden/state.json` (window pos, active creatures, settings)
-- Creature state: via `getState()`/`setState()` hooks, auto-saved every 30s
-- Config: `Documents/ZenGarden/config.json`
 
 ## Development Commands
 ```powershell
-# Install dependencies
-npm install
-
-# Development with hot reload
-npm run dev
-
-# Build for production
-npm run build
-
-# Package Windows installer
-npm run package
+npm run dev          # Concurrent: tsc watch (main) + vite dev server (renderer)
+npm run dev:main     # TypeScript compile main process only
+npm run dev:renderer # Vite dev server on :5173
+npm run build        # Production build: main + renderer
+npm start            # Run built Electron app
+npm run package      # electron-builder Windows installer
 ```
 
-## Window Behavior
-- Default size: 400x200px, frameless, always-on-top
-- Drag anywhere to reposition
-- Settings via system tray or Ctrl+Shift+G
+## Key Patterns
 
-## File Naming
-- Creature folders: PascalCase (`WorkCheerer`, `IdleReminder`)
-- Sprite animations: lowercase folders (`idle`, `walking`, `cheering`)
-- Sprite frames: numbered PNGs (`1.png`, `2.png`, `3.png`)
+### Creature Plugin Contract
+Plugins implement `CreaturePlugin` interface from `src/shared/types.ts`:
+```typescript
+export default class MyCreature implements CreaturePlugin {
+  private api!: CreatureAPI;
+  onCreate(api: CreatureAPI): void { this.api = api; this.api.playAnimation('idle', true); }
+  onUpdate(deltaTime: number): void { /* called every frame (deltaMs) */ }
+  onDestroy(): void { /* cleanup */ }
+  onLeftClick?(): void { /* user clicked creature */ }
+  getState?(): unknown { /* return serializable state */ }
+  setState?(state: unknown): void { /* restore state */ }
+}
+```
+
+### Adding a New Creature
+1. Create folder: `src/renderer/creatures/{CreatureName}/main.ts`
+2. Add sprites: `src/renderer/assets/creatures/{CreatureName}/sprites/main/{idle,walking,cheering}/1.png,2.png,...`
+3. Copy to public: `src/renderer/public/assets/creatures/{CreatureName}/...` (Vite serves from public/)
+4. Register in `CreatureManager.ts`:
+   ```typescript
+   import MyCreature from './{CreatureName}/main';
+   private plugins: Map<string, new () => CreaturePlugin> = new Map([
+     ['MyCreature', MyCreature],
+   ]);
+   ```
+5. Spawn in `renderer/main.ts`: `creatureManager.spawn('MyCreature');`
+
+### CreatureAPI Quick Reference
+```typescript
+// Movement (speed = pixels/sec, respects depth wall at Y=50%)
+api.moveTo(x, y, speed); api.stop(); api.getPosition(); api.isMoving();
+
+// Animation (loads from sprites/main/{name}/*.png)
+api.playAnimation('idle', loop); api.isAnimationFinished(); api.setAnimationSpeed(fps);
+
+// System (async, via IPC to main process)
+await api.getActiveWindowTitle(); await api.getTimeSinceLastInput(); api.getTimeOfDay();
+
+// Utils
+api.randomPosition(); api.getWindowBounds(); api.getDepthWallY();
+api.scheduleAction(callback, delayMs); api.log(msg); api.logError(msg);
+```
+
+### Sprite Asset Conventions
+- Location: `src/renderer/public/assets/creatures/{Name}/sprites/main/{animation}/`
+- Frame files: numbered PNGs (`1.png`, `2.png`, `3.png`)
+- Default FPS: 8 (configurable via `setAnimationSpeed`)
+- Anchor: bottom-center (sprites auto-flip horizontally when moving left)
+
+### Rendering Layers (z-order, see `RenderLayer.ts`)
+`BACKGROUND → ENVIRONMENT → CREATURES → PROPS → WEATHER → UI`
+- Creatures/props auto-sorted by Y position in `GardenRenderer.update()`
+- Depth wall at 50% height prevents creatures walking "into" background
+
+### IPC Bridge (`preload.ts` → `window.zenGarden`)
+```typescript
+window.zenGarden.getActiveWindowTitle()     // Promise<string>
+window.zenGarden.getTimeSinceLastInput()    // Promise<number> (seconds)
+window.zenGarden.onToggleSettings(callback) // Ctrl+Shift+G listener
+```
+
+## Critical Implementation Notes
+- **No sandbox:** Plugins run with full renderer privileges (by design)
+- **Async sprite loading:** `CreatureInstance` starts with `PlaceholderSprite`, replaces when loaded
+- **Click handling:** Canvas click → `CreatureManager.handleClick()` → hit test → creature's `onLeftClick()`
+- **State not yet persisted:** `getState()`/`setState()` hooks exist but auto-save not implemented
+- **Props/Audio stubs:** `spawnProp()` and `playSound()` log only—not yet functional
+
+## Window Behavior
+- Default: 400×200px, frameless, transparent, always-on-top
+- Drag anywhere (CSS `-webkit-app-region: drag` on `.drag-region`)
+- Tray icon: Show Garden, Settings, Quit
+- Hotkey: Ctrl+Shift+G toggles settings (TODO: settings UI)
+
+## Project Status (see TODO.md)
+- ✅ Phase 1: Core infrastructure (window, tray, shortcuts)
+- ✅ Phase 2: PixiJS rendering, layer system, sprite animation
+- 🔄 Phase 3: Plugin system (basic loading works, hot reload TODO)
+- ⬜ Phase 4+: System APIs, props, audio, settings UI, persistence

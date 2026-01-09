@@ -1,4 +1,5 @@
-import { Application, Container } from 'pixi.js';
+import 'pixi.js/unsafe-eval';
+import { Application, Container, Sprite, Assets } from 'pixi.js';
 import { RenderLayer, RenderLayerType, LAYER_ORDER } from './RenderLayer';
 
 /**
@@ -10,6 +11,7 @@ export class GardenRenderer {
   private container: HTMLElement;
   private layers: Map<RenderLayerType, RenderLayer> = new Map();
   private initialized = false;
+  private backgroundSprite: Sprite | null = null;
 
   constructor(container: HTMLElement) {
     this.container = container;
@@ -23,8 +25,8 @@ export class GardenRenderer {
     if (this.initialized) return;
 
     await this.app.init({
-      background: 0x000000,
-      backgroundAlpha: 0, // Transparent background
+      background: 0x87CEEB, // Sky blue fallback
+      backgroundAlpha: 1,
       width: this.container.clientWidth || 400,
       height: this.container.clientHeight || 200,
       antialias: false, // Pixel art - keep crisp
@@ -37,9 +39,43 @@ export class GardenRenderer {
 
     // Create rendering layers in order
     this.createLayers();
+    
+    // Load default background
+    await this.loadBackground('/assets/backgrounds/garden.png');
 
     this.initialized = true;
     console.log('GardenRenderer initialized with layers:', LAYER_ORDER);
+  }
+
+  /**
+   * Load and display a background image
+   */
+  async loadBackground(path: string): Promise<void> {
+    try {
+      const texture = await Assets.load(path);
+      
+      // Remove old background if exists
+      if (this.backgroundSprite) {
+        this.backgroundSprite.destroy();
+      }
+      
+      this.backgroundSprite = new Sprite(texture);
+      
+      // Scale to fit the renderer size
+      const bounds = this.getBounds();
+      this.backgroundSprite.width = bounds.width;
+      this.backgroundSprite.height = bounds.height;
+      
+      // Add to background layer
+      const bgLayer = this.layers.get(RenderLayerType.BACKGROUND);
+      if (bgLayer) {
+        bgLayer.container.addChildAt(this.backgroundSprite, 0);
+      }
+      
+      console.log(`Background loaded: ${path}`);
+    } catch (error) {
+      console.warn(`Failed to load background: ${path}`, error);
+    }
   }
 
   /**
@@ -64,8 +100,8 @@ export class GardenRenderer {
    * Start the render loop
    */
   start(): void {
-    this.app.ticker.add((ticker) => {
-      this.update(ticker.deltaMS);
+    this.app.ticker.add(() => {
+      this.update(this.app.ticker.deltaMS);
     });
   }
 
@@ -90,7 +126,7 @@ export class GardenRenderer {
     const layer = this.layers.get(layerType);
     if (!layer) return;
 
-    layer.container.children.sort((a, b) => {
+    layer.container.children.sort((a: Container, b: Container) => {
       return (a.y || 0) - (b.y || 0);
     });
   }
