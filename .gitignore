@@ -1,0 +1,16 @@
+node_modules/
+dist/
+*.log
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+!.vscode/extensions.json
+.idea/
+
+# Build artifacts
+*.tsbuildinfo
+
+# User data (stored in Documents)
+# Documents/ZenGarden/

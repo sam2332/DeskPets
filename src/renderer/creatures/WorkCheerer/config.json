@@ -1,0 +1,38 @@
+{
+  "name": "Work Cheerer",
+  "version": "1.0.0",
+  "author": "ZenGarden Team",
+  "description": "A cheerful creature that celebrates when you're being productive in VS Code!",
+  "defaultState": {
+    "mood": "neutral",
+    "cheerCount": 0,
+    "lastCheerTime": 0
+  },
+  "settings": {
+    "checkInterval": {
+      "type": "number",
+      "default": 5000,
+      "label": "Check interval (ms)",
+      "min": 1000,
+      "max": 60000
+    },
+    "targetApps": {
+      "type": "array",
+      "default": ["Visual Studio Code", "Code"],
+      "label": "Apps to cheer for"
+    },
+    "cheerCooldown": {
+      "type": "number",
+      "default": 30000,
+      "label": "Cheer cooldown (ms)",
+      "min": 5000,
+      "max": 300000
+    }
+  },
+  "animations": {
+    "idle": { "frames": 4, "fps": 4 },
+    "walking": { "frames": 6, "fps": 8 },
+    "cheering": { "frames": 8, "fps": 10 },
+    "waving": { "frames": 4, "fps": 6 }
+  }
+}
