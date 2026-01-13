@@ -33,6 +33,15 @@ export interface CreatureAPI {
   getActiveWindowTitle(): Promise<string>;
   getTimeSinceLastInput(): Promise<number>;
   getTimeOfDay(): number;
+  
+  // Weather
+  getWeather(): WeatherInfo | null;
+  
+  // Environment (weather + day/night combined)
+  getEnvironment(): EnvironmentInfo;
+  getDayNight(): DayNightInfo;
+  isNight(): boolean;
+  isDay(): boolean;
 
   // Audio
   playSound(filename: string, volume?: number): void;
@@ -156,11 +165,24 @@ export interface PluginSettingDefinition {
 // Weather Types
 // ============================================
 
-export type WeatherType = 'clear' | 'rain' | 'snow';
+export type WeatherType = 'clear' | 'cloudy' | 'rain' | 'snow' | 'storm' | 'fog';
 
 export interface WeatherSettings {
   type: WeatherType;
   intensity: number; // 0-1
+}
+
+export interface WeatherInfo {
+  /** Current weather condition */
+  condition: WeatherType;
+  /** Temperature in Celsius */
+  temperature: number;
+  /** Weather intensity 0-1 */
+  intensity: number;
+  /** Is it currently raining? */
+  isRaining: boolean;
+  /** Is it currently snowing? */
+  isSnowing: boolean;
 }
 
 // ============================================
@@ -172,4 +194,26 @@ export interface DayNightSettings {
   transitionDuration: number; // minutes
   nightStart: number; // hour (0-23)
   dayStart: number; // hour (0-23)
+}
+
+export interface DayNightInfo {
+  /** Is it currently night? */
+  isNight: boolean;
+  /** Is it currently day? */
+  isDay: boolean;
+  /** Current darkness level 0-1 (0 = full day, 1 = full night) */
+  darkness: number;
+  /** Current hour (0-23) */
+  hour: number;
+}
+
+// ============================================
+// Environment Info (combines weather + day/night)
+// ============================================
+
+export interface EnvironmentInfo {
+  /** Current weather conditions */
+  weather: WeatherInfo | null;
+  /** Current day/night state */
+  dayNight: DayNightInfo;
 }

@@ -1,10 +1,12 @@
-import type { CreatureAPI, CreaturePlugin, Position, Size } from '../../shared/types';
+import type { CreatureAPI, CreaturePlugin, Position, Size, WeatherInfo, DayNightInfo, EnvironmentInfo } from '../../shared/types';
 import type { ICreatureSprite } from './ICreatureSprite';
 import { createCreatureSprite } from './SpriteFactory';
 import { PlaceholderSprite } from './PlaceholderSprite';
 import { RenderLayerType } from '../engine/RenderLayer';
 import type { GardenRenderer } from '../engine/GardenRenderer';
 import type { PropManager } from '../props/PropManager';
+import type { WeatherData } from '../weather';
+import type { DayNightCycle } from '../environment';
 
 /**
  * Manages a single creature instance, providing the CreatureAPI
@@ -18,6 +20,8 @@ export class CreatureInstance {
   private sprite: ICreatureSprite;
   private renderer: GardenRenderer;
   private propManager: PropManager;
+  private weatherGetter: () => WeatherData | null;
+  private dayNightGetter: () => DayNightCycle | null;
   private position: Position = { x: 0, y: 0 };
   private targetPosition: Position | null = null;
   private moveSpeed: number = 0;
@@ -34,13 +38,17 @@ export class CreatureInstance {
     pluginName: string,
     plugin: CreaturePlugin,
     renderer: GardenRenderer,
-    propManager: PropManager
+    propManager: PropManager,
+    weatherGetter: () => WeatherData | null = () => null,
+    dayNightGetter: () => DayNightCycle | null = () => null
   ) {
     this.id = id;
     this.pluginName = pluginName;
     this.plugin = plugin;
     this.renderer = renderer;
     this.propManager = propManager;
+    this.weatherGetter = weatherGetter;
+    this.dayNightGetter = dayNightGetter;
     
     // Start with placeholder sprite (will be replaced when loaded)
     this.sprite = new PlaceholderSprite();
@@ -153,6 +161,32 @@ export class CreatureInstance {
         return 0;
       },
       getTimeOfDay: () => new Date().getHours(),
+      
+      // Weather
+      getWeather: () => {
+        const weather = this.weatherGetter();
+        if (!weather) return null;
+        
+        const weatherInfo: WeatherInfo = {
+          condition: weather.condition,
+          temperature: weather.temperature,
+          intensity: weather.intensity,
+          isRaining: weather.condition === 'rain' || weather.condition === 'storm',
+          isSnowing: weather.condition === 'snow',
+        };
+        return weatherInfo;
+      },
+      
+      // Environment (combined weather + day/night)
+      getEnvironment: () => {
+        return {
+          weather: this.getWeatherInfo(),
+          dayNight: this.getDayNightInfo(),
+        };
+      },
+      getDayNight: () => this.getDayNightInfo(),
+      isNight: () => this.getDayNightInfo().isNight,
+      isDay: () => this.getDayNightInfo().isDay,
 
       // Audio
       playSound: (filename: string, volume?: number) => {
@@ -201,6 +235,47 @@ export class CreatureInstance {
       music_note: 3,
     };
     return counts[type] ?? 1;
+  }
+
+  /**
+   * Get weather info for the API
+   */
+  private getWeatherInfo(): WeatherInfo | null {
+    const weather = this.weatherGetter();
+    if (!weather) return null;
+    
+    return {
+      condition: weather.condition,
+      temperature: weather.temperature,
+      intensity: weather.intensity,
+      isRaining: weather.condition === 'rain' || weather.condition === 'storm',
+      isSnowing: weather.condition === 'snow',
+    };
+  }
+
+  /**
+   * Get day/night info for the API
+   */
+  private getDayNightInfo(): DayNightInfo {
+    const dayNight = this.dayNightGetter();
+    const hour = new Date().getHours();
+    
+    if (!dayNight) {
+      // Default to day if no cycle available
+      return {
+        isNight: false,
+        isDay: true,
+        darkness: 0,
+        hour,
+      };
+    }
+    
+    return {
+      isNight: dayNight.isNight(),
+      isDay: !dayNight.isNight(),
+      darkness: dayNight.getDarkness(),
+      hour,
+    };
   }
 
   /**

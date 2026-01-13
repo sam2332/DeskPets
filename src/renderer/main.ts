@@ -2,6 +2,9 @@ import { GardenRenderer } from './engine/GardenRenderer';
 import { RenderLayerType } from './engine/RenderLayer';
 import { CreatureManager } from './creatures/CreatureManager';
 import { PropManager } from './props/PropManager';
+import { initWeatherService, WeatherRenderer } from './weather';
+import type { WeatherData } from './weather';
+import { DayNightCycle } from './environment';
 
 // Initialize the garden renderer
 const app = document.getElementById('app')!;
@@ -9,6 +12,9 @@ const renderer = new GardenRenderer(app);
 
 let creatureManager: CreatureManager;
 let propManager: PropManager;
+let weatherRenderer: WeatherRenderer;
+let dayNightCycle: DayNightCycle;
+let currentWeather: WeatherData | null = null;
 
 // Main initialization
 async function init() {
@@ -23,8 +29,19 @@ async function init() {
   // Create prop manager (must be created before creature manager)
   propManager = new PropManager(renderer);
   
-  // Create creature manager with prop manager reference
-  creatureManager = new CreatureManager(renderer, propManager);
+  // Initialize weather system
+  await initWeatherSystem();
+  
+  // Initialize day/night cycle
+  initDayNightCycle();
+  
+  // Create creature manager with prop manager, weather, and day/night getters
+  creatureManager = new CreatureManager(
+    renderer,
+    propManager,
+    () => currentWeather,
+    () => dayNightCycle
+  );
   
   // Spawn demo creatures
   creatureManager.spawn('WorkCheerer');
@@ -36,6 +53,8 @@ async function init() {
     const deltaMs = pixiApp.ticker.deltaMS;
     creatureManager.update(deltaMs);
     propManager.update(deltaMs);
+    weatherRenderer.update(deltaMs);
+    dayNightCycle.update(deltaMs);
   });
   
   // Set up click handling
@@ -54,6 +73,64 @@ async function init() {
   });
   
   console.log('Demo creature spawned! Click on it to make it cheer.');
+}
+
+/**
+ * Initialize the weather system with real-time weather data
+ */
+async function initWeatherSystem(): Promise<void> {
+  const bounds = renderer.getBounds();
+  
+  // Create weather renderer and add to WEATHER layer
+  weatherRenderer = new WeatherRenderer(bounds.width, bounds.height);
+  const weatherLayer = renderer.getLayer(RenderLayerType.WEATHER);
+  if (weatherLayer) {
+    weatherLayer.add(weatherRenderer.getContainer());
+  }
+  
+  // Initialize weather service with default location
+  const weatherService = initWeatherService({
+    // Default to East Lansing, MI - can be configured in settings
+    latitude: 42.719642,
+    longitude: -84.584038,
+    timezone: 'America/Chicago',
+    refreshInterval: 30, // Refresh every 30 minutes
+  });
+  
+  // Subscribe to weather updates
+  weatherService.subscribe((weather) => {
+    currentWeather = weather;
+    weatherRenderer.setWeather(weather);
+    console.log(`[Weather] Updated: ${weather.condition}, ${weather.temperature.toFixed(1)}°C`);
+  });
+  
+  // Start fetching weather data
+  await weatherService.start();
+}
+
+/**
+ * Initialize the day/night cycle for ambient lighting
+ */
+function initDayNightCycle(): void {
+  const bounds = renderer.getBounds();
+  
+  // Create day/night cycle with default settings
+  dayNightCycle = new DayNightCycle(bounds.width, bounds.height, {
+    enabled: true,
+    nightStart: 20,       // 8 PM
+    dayStart: 6,          // 6 AM
+    transitionDuration: 1, // 1 hour transitions
+    maxDarkness: 0.5,     // 50% max darkness
+    nightTint: 0x1a1a3a,  // Dark blue tint
+  });
+  
+  // Add to UI layer (renders on top of everything)
+  const uiLayer = renderer.getLayer(RenderLayerType.UI);
+  if (uiLayer) {
+    uiLayer.add(dayNightCycle.getContainer());
+  }
+  
+  console.log('[DayNight] Cycle initialized');
 }
 
 function setupControlButtons() {
@@ -180,6 +257,8 @@ init().catch(console.error);
 window.addEventListener('resize', () => {
   if (renderer.getApp()?.renderer) {
     renderer.resize(window.innerWidth, window.innerHeight);
+    weatherRenderer?.resize(window.innerWidth, window.innerHeight);
+    dayNightCycle?.resize(window.innerWidth, window.innerHeight);
   }
 });
 
@@ -187,3 +266,5 @@ window.addEventListener('resize', () => {
 (window as any).gardenRenderer = renderer;
 (window as any).creatureManager = creatureManager!;
 (window as any).propManager = propManager!;
+(window as any).weatherRenderer = weatherRenderer!;
+(window as any).dayNightCycle = dayNightCycle!;

@@ -2,10 +2,14 @@ import type { CreaturePlugin } from '../../shared/types';
 import { CreatureInstance } from './CreatureInstance';
 import type { GardenRenderer } from '../engine/GardenRenderer';
 import type { PropManager } from '../props/PropManager';
+import type { WeatherData } from '../weather';
+import type { DayNightCycle } from '../environment';
 
 // Import built-in demo creatures
 import WorkCheerer from './WorkCheerer/main';
 import Bubbles from './Bubbles/main';
+import Nightowl from './Nightowl/main';
+import Stormy from './Stormy/main';
 
 /**
  * Manages all creature instances in the garden.
@@ -14,6 +18,8 @@ import Bubbles from './Bubbles/main';
 export class CreatureManager {
   private renderer: GardenRenderer;
   private propManager: PropManager;
+  private weatherGetter: () => WeatherData | null;
+  private dayNightGetter: () => DayNightCycle | null;
   private creatures: Map<string, CreatureInstance> = new Map();
   private nextId: number = 1;
   private draggedCreature: CreatureInstance | null = null;
@@ -23,11 +29,20 @@ export class CreatureManager {
   private plugins = new Map<string, new () => CreaturePlugin>([
     ['WorkCheerer', WorkCheerer],
     ['Bubbles', Bubbles],
+    ['Nightowl', Nightowl],
+    ['Stormy', Stormy],
   ]);
 
-  constructor(renderer: GardenRenderer, propManager: PropManager) {
+  constructor(
+    renderer: GardenRenderer,
+    propManager: PropManager,
+    weatherGetter: () => WeatherData | null = () => null,
+    dayNightGetter: () => DayNightCycle | null = () => null
+  ) {
     this.renderer = renderer;
     this.propManager = propManager;
+    this.weatherGetter = weatherGetter;
+    this.dayNightGetter = dayNightGetter;
   }
 
   /**
@@ -43,7 +58,15 @@ export class CreatureManager {
     try {
       const id = `creature_${this.nextId++}`;
       const plugin = new PluginClass();
-      const instance = new CreatureInstance(id, pluginName, plugin, this.renderer, this.propManager);
+      const instance = new CreatureInstance(
+        id,
+        pluginName,
+        plugin,
+        this.renderer,
+        this.propManager,
+        this.weatherGetter,
+        this.dayNightGetter
+      );
       
       this.creatures.set(id, instance);
       console.log(`Spawned ${pluginName} as ${id}`);

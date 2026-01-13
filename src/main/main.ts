@@ -8,7 +8,9 @@ let settingsWindow: BrowserWindow | null = null;
 let creaturesWindow: BrowserWindow | null = null;
 let tray: Tray | null = null;
 
-const isDev = process.env.NODE_ENV !== 'production';
+// Use app.isPackaged for reliable production detection in Electron
+// Falls back to NODE_ENV check for edge cases
+const isDev = !app.isPackaged && process.env.NODE_ENV !== 'production';
 
 // Settings storage
 interface AppSettings {

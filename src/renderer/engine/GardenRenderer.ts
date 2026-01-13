@@ -40,8 +40,8 @@ export class GardenRenderer {
     // Create rendering layers in order
     this.createLayers();
     
-    // Load default background
-    await this.loadBackground('/assets/backgrounds/garden.png');
+    // Load default background (use relative path for file:// protocol)
+    await this.loadBackground('assets/backgrounds/garden.png');
 
     this.initialized = true;
     console.log('GardenRenderer initialized with layers:', LAYER_ORDER);

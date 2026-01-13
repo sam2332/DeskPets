@@ -25,7 +25,8 @@ export async function createCreatureSprite(
   }
 
   const sprite = new AnimatedCreatureSprite();
-  const basePath = `/assets/creatures/${creatureName}/sprites/main`;
+  // Use relative path (no leading slash) for file:// protocol compatibility
+  const basePath = `assets/creatures/${creatureName}/sprites/main`;
   
   let loadedAny = false;
   
